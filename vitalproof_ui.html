@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalProof AI · Alarm replay</title>
+<style>
+:root{color-scheme:dark;--bg:#0c141a;--panel:#121f27;--border:#263945;--text:#e9f2f4;--muted:#a0b4bd;--mint:#81ebcb;--amber:#ffd097;--grid:#233840}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header,main{max-width:1320px;margin:auto;padding-inline:32px}
+header{display:flex;justify-content:space-between;align-items:center;min-height:75px;border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:700}
+.icon{display:grid;place-items:center;background:#173e38;color:var(--mint);width:34px;height:34px;border-radius:10px;font-size:19px}
+.muted,small{color:var(--muted)}
+header small{display:flex;align-items:center;gap:8px}
+header small::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mint)}
+.intro{display:flex;justify-content:space-between;align-items:end;margin:32px 0 23px;gap:20px}
+h1{font-size:clamp(29px,4vw,43px);line-height:1.1;margin:0 0 8px;letter-spacing:-.045em}
+h2{font-size:17px;margin:0;font-weight:680;letter-spacing:-.02em}
+p{margin:0}
+.clock{font:600 22px Consolas,monospace;white-space:nowrap;color:var(--mint)}
+.clock-label{display:block;text-align:right;font:12px "Segoe UI",sans-serif;color:var(--muted);margin-bottom:4px}
+.controls{display:grid;grid-template-columns:1.3fr 1fr 1fr auto;align-items:end;gap:15px;padding:16px;border:1px solid var(--border);border-radius:15px;background:var(--panel)}
+label{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:600}
+select,button{min-height:42px;font:inherit;border-radius:8px;border:1px solid var(--border);outline-offset:3px}
+select{width:100%;padding:0 10px;background:#0e1820;color:var(--text);text-overflow:ellipsis}
+button{padding:0 16px;color:#062019;background:var(--mint);border-color:transparent;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+.layout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr);gap:18px;margin-top:18px}
+.panel{min-width:0;border:1px solid var(--border);border-radius:15px;background:var(--panel);overflow:hidden}
+.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px 18px;border-bottom:1px solid var(--border)}
+.panel-heading small{white-space:nowrap}
+.signals{padding:3px 18px 9px}
+.lane{padding:13px 0 9px}
+.lane + .lane{border-top:1px solid var(--border)}
+.lane-head{display:flex;justify-content:space-between;align-items:baseline}
+.lane-name{font-size:13px;font-weight:700;color:var(--mint)}
+.lane:nth-child(2) .lane-name{color:var(--amber)}
+canvas{display:block;width:100%;height:132px;margin-top:7px;border-radius:7px;background:#0e191f}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font:11px Consolas,monospace;margin-top:5px}
+.alarm{padding:14px 18px;background:#302820;border-bottom:1px solid #665039}
+.alarm strong{display:block;color:var(--amber);font-size:14px}
+.decision{padding:17px 18px;border-bottom:1px solid var(--border)}
+.decision strong{display:block;font-size:25px;letter-spacing:-.03em;margin:2px 0}
+.decision p{color:var(--muted);font-size:13px}
+.trace{margin:0;padding:13px 18px 17px;list-style:none}
+.trace li{display:grid;grid-template-columns:10px 1fr;gap:9px;margin:8px 0;font-size:13px}
+.trace li::before{content:"";width:6px;height:6px;background:var(--mint);border-radius:50%;margin-top:7px}
+.trace .pending{color:var(--muted)}
+#error{margin:12px 0;color:var(--amber);min-height:0}
+.benchmark{margin:18px 0 28px}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:10px 18px;border-bottom:1px solid var(--border)}
+th{font-size:12px;color:var(--muted);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tr.selected{background:#163229}
+@media(max-width:850px){header,main{padding-inline:18px}.layout{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}.controls{grid-template-columns:1fr 1fr}.panel-heading{flex-wrap:wrap}.panel-heading small{white-space:normal}}
+@media(max-width:540px){.layout{grid-template-columns:1fr}}
+@media(max-width:470px){header,main{padding-inline:12px}.controls{grid-template-columns:1fr}.intro{align-items:start}.clock{font-size:17px}.panel-heading{flex-wrap:wrap}th,td{padding:8px 7px}.brand{font-size:16px}header small{font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="icon" aria-hidden="true">⌁</span>VitalProof AI</div>
+  <small>Offline simulation</small>
+</header>
+<main>
+  <section class="intro">
+    <div><h1>Alarm replay</h1><p class="muted">Investigate an ICU alarm using recorded sensor evidence.</p></div>
+    <div class="clock"><span class="clock-label">Record clock</span>05:00</div>
+  </section>
+  <form class="controls" id="controls">
+    <label for="record">PhysioNet record<select id="record" required></select></label>
+    <label for="policy">Acquisition policy<select id="policy"><option value="adaptive">Adaptive</option><option value="fixed">Fixed order</option><option value="ecg">ECG only</option><option value="always">Always-on</option></select></label>
+    <label for="fault">Replay condition<select id="fault"><option value="none">Recorded signals</option><option value="missing">Auxiliary sensors missing</option><option value="delayed">Auxiliary data delayed</option><option value="flatline">Auxiliary signal flatline</option></select></label>
+    <button id="run" disabled>Run simulation</button>
+  </form>
+  <p id="error" role="alert"></p>
+  <div class="layout">
+    <section class="panel" aria-labelledby="signals-title">
+      <div class="panel-heading"><h2 id="signals-title">Waveforms</h2><small>12 seconds before the alarm</small></div>
+      <div class="signals" id="signals">
+        <div class="lane"><div class="lane-head"><span class="lane-name">ECG</span><small>Primary signal</small></div><canvas id="primary" aria-label="ECG waveform"></canvas><div class="axis"><span>04:48</span><span>04:54</span><span>05:00</span></div></div>
+        <div class="lane" id="aux"><div class="lane-head"><span class="lane-name" id="aux-name">Auxiliary evidence</span><small id="aux-state">Waiting for a sensor request</small></div><canvas id="aux-wave" aria-label="Auxiliary waveform"></canvas><div class="axis"><span>04:48</span><span>04:54</span><span>05:00</span></div></div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="decision-title">
+      <div class="panel-heading"><h2 id="decision-title">Model decision</h2><small id="run-state" role="status">Ready</small></div>
+      <div class="alarm"><strong id="alarm">Original alarm</strong><span id="alarm-state" class="muted">Run a record to begin</span></div>
+      <div class="decision"><small>Advisory outcome</small><strong id="outcome">Waiting for replay</strong><p id="summary">The source alarm remains visible throughout the simulation.</p></div>
+      <ol class="trace" id="trace" aria-label="Acquisition log"><li class="pending">Acquisition events appear here.</li></ol>
+    </section>
+  </div>
+  <section class="panel benchmark" aria-labelledby="benchmark-title">
+    <div class="panel-heading"><h2 id="benchmark-title">Held-out comparison</h2><small id="sample-count">PhysioNet Challenge 2015</small></div>
+    <table aria-label="Stored policy evaluation"><thead><tr><th scope="col">Policy</th><th scope="col">True alarms unflagged</th><th scope="col">False alarms flagged</th><th scope="col">Aux. channel-sec.</th></tr></thead><tbody id="bench"></tbody></table>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const names = { ppg: 'PPG', abp: 'Arterial pressure', ecg: 'ECG' };
+const policies = { adaptive: 'Adaptive', fixed: 'Fixed order', ecg: 'ECG only', always: 'Always-on' };
+const waveState = new Map();
+const customLanes = new Map();
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const readable = value => value.replaceAll('_', ' ');
+
+async function get(url) {
+  const response = await fetch(url);
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || 'The replay could not be loaded.');
+  return value;
+}
+
+function paint(canvas, samples, color) {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = '#233840';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 1; i < 12; i++) {
+    const x = i * width / 12;
+    ctx.moveTo(x, 0); ctx.lineTo(x, height);
+  }
+  for (let i = 1; i < 5; i++) {
+    const y = i * height / 5;
+    ctx.moveTo(0, y); ctx.lineTo(width, y);
+  }
+  ctx.stroke();
+  const valid = samples.filter(Number.isFinite);
+  if (!valid.length) return;
+  const min = Math.min(...valid);
+  const span = Math.max(...valid) - min;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  let previous = false;
+  samples.forEach((value, index) => {
+    if (!Number.isFinite(value)) { previous = false; return; }
+    const x = index * width / Math.max(samples.length - 1, 1);
+    const y = span ? height - 12 - (height - 24) * (value - min) / span : height / 2;
+    if (previous) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    previous = true;
+  });
+  ctx.stroke();
+}
+
+function waveform(canvas, samples, color) {
+  waveState.set(canvas, { samples, color });
+  paint(canvas, samples, color);
+}
+
+function trace(message) {
+  const item = document.createElement('li');
+  item.textContent = message;
+  $('trace').append(item);
+}
+
+function addLane(sensor, values) {
+  const lane = $('aux').cloneNode(true);
+  lane.removeAttribute('id');
+  lane.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+  lane.querySelector('.lane-name').textContent = names[sensor];
+  lane.querySelector('small').textContent = 'Acquired';
+  lane.querySelector('canvas').setAttribute('aria-label', names[sensor] + ' waveform');
+  $('signals').append(lane);
+  customLanes.set(sensor, lane);
+  waveform(lane.querySelector('canvas'), values, '#ffd097');
+}
+
+function resetSignals() {
+  for (const lane of customLanes.values()) { waveState.delete(lane.querySelector('canvas')); lane.remove(); }
+  customLanes.clear();
+  waveform($('primary'), [], '#81ebcb');
+  waveform($('aux-wave'), [], '#ffd097');
+  $('aux-name').textContent = 'Auxiliary evidence';
+  $('aux-state').textContent = 'Waiting for a sensor request';
+}
+
+function highlight(policy) {
+  for (const row of $('bench').rows) row.classList.toggle('selected', row.dataset.policy === policy);
+}
+
+$('controls').addEventListener('submit', async event => {
+  event.preventDefault();
+  const record = $('record').value;
+  const policy = $('policy').value;
+  const fault = $('fault').value;
+  $('run').disabled = true;
+  for (const id of ['record', 'policy', 'fault']) $(id).disabled = true;
+  $('error').textContent = '';
+  $('trace').replaceChildren();
+  $('outcome').textContent = 'Running replay';
+  $('summary').textContent = 'Loading the selected waveform.';
+  $('alarm').textContent = 'Original alarm';
+  $('alarm-state').textContent = 'Loading record';
+  $('run-state').textContent = 'Running';
+  resetSignals();
+  highlight(policy);
+  try {
+    const result = await get('/api/replay?' + new URLSearchParams({ record, policy, fault }));
+    $('alarm').textContent = readable(result.alarm);
+    $('alarm-state').textContent = 'Active · source alarm stays visible';
+    waveform($('primary'), result.waveforms.ecg.values, '#81ebcb');
+    trace('ECG available · initial score ' + result.initial_score.toFixed(3));
+    $('summary').textContent = 'The policy is evaluating auxiliary evidence.';
+    for (const [index, event] of result.trace.entries()) {
+      trace('Requested ' + names[event.sensor] + ' at 05:00');
+      await delay(425);
+      const samples = result.waveforms[event.sensor].values;
+      if (index === 0) {
+        $('aux-name').textContent = names[event.sensor];
+        $('aux-state').textContent = event.usable ? 'Acquired' : 'Evidence unavailable or unusable';
+        waveform($('aux-wave'), samples, '#ffd097');
+      } else {
+        addLane(event.sensor, samples);
+        if (!event.usable) customLanes.get(event.sensor).querySelector('small').textContent = 'Evidence unusable';
+      }
+      trace(event.usable ? 'Combined score ' + event.score_after.toFixed(3) : 'Requested evidence was unusable');
+    }
+    if (!result.trace.length) {
+      $('aux-state').textContent = 'No auxiliary waveform acquired';
+      trace(result.available.length > 1 ? 'Policy did not request a second waveform' : 'No auxiliary waveform available');
+    }
+    $('outcome').textContent = result.status === 'review' ? 'Flagged for review' : 'Alarm left unflagged';
+    $('summary').textContent = 'Reference label: ' + result.reference + ' · ' + result.channel_seconds + ' auxiliary channel-seconds.';
+    $('run-state').textContent = 'Complete';
+  } catch (error) {
+    $('error').textContent = error.message;
+    $('outcome').textContent = 'Replay unavailable';
+    $('summary').textContent = 'Check the selected record and try again.';
+    $('run-state').textContent = 'Stopped';
+  } finally {
+    $('run').disabled = false;
+    for (const id of ['record', 'policy', 'fault']) $(id).disabled = false;
+  }
+});
+
+window.addEventListener('resize', () => {
+  for (const [canvas, { samples, color }] of waveState) paint(canvas, samples, color);
+});
+
+async function initialize() {
+  resetSignals();
+  try {
+    const { records, metrics } = await get('/api/catalog');
+    for (const record of records) $('record').append(new Option(record.id + ' · ' + readable(record.alarm), record.id));
+    if (records.some(record => record.id === 'v811l')) $('record').value = 'v811l';
+    for (const [policy, metricsRow] of Object.entries(metrics)) {
+      const row = $('bench').insertRow();
+      row.dataset.policy = policy;
+      const values = [policies[policy],
+        metricsRow.true_kept + '/' + (metricsRow.true_kept + metricsRow.true_flagged),
+        metricsRow.false_flagged + '/' + (metricsRow.false_flagged + metricsRow.false_kept),
+        metricsRow.mean_channel_seconds.toFixed(2)];
+      for (const value of values) row.insertCell().textContent = value;
+      $('sample-count').textContent = metricsRow.n + ' public holdout records';
+    }
+    highlight($('policy').value);
+    $('run').disabled = false;
+  } catch (error) {
+    $('error').textContent = error.message;
+  }
+}
+initialize();
+</script>
+</body>
+</html>
